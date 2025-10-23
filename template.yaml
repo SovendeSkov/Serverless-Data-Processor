@@ -1,0 +1,56 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  A serverless application that processes CSV files uploaded to S3.
+
+Globals:
+  Function:
+    Timeout: 30
+
+Resources:
+  # 1. The S3 bucket where you will upload your source CSV files
+  SourceS3Bucket:
+    Type: AWS::S3::Bucket
+
+  # 2. The S3 bucket where the processed JSON files will be stored
+  ProcessedS3Bucket:
+    Type: AWS::S3::Bucket
+
+  # 3. The Lambda function itself
+  CsvProcessingFunction:
+    Type: AWS::Serverless::Function
+    Properties:
+      CodeUri: hello_world/
+      Handler: app.lambda_handler
+      Runtime: python3.11
+      Environment:
+        Variables:
+          # Pass the destination bucket name to the function as an env var
+          DESTINATION_BUCKET: !Ref ProcessedS3Bucket
+    Policies:
+      # Give the function permission to READ from the source bucket
+      - S3ReadPolicy:
+          BucketName: !GetAtt SourceS3Bucket.Arn
+      # Give the function permission to WRITE to the destination bucket
+      - S3WritePolicy:
+          BucketName: !GetAtt ProcessedS3Bucket.Arn
+    Events:
+      # 4. The trigger that invokes the function
+      FileUpload:
+        Type: S3
+        Properties:
+          Bucket: !Ref SourceS3Bucket
+          Events: s3:ObjectCreated:*
+          Filter:
+            S3Key:
+              Rules:
+                - Name: suffix
+                  Value: '.csv'
+
+Outputs:
+  SourceBucketName:
+    Description: "Name of the S3 bucket for CSV uploads"
+    Value: !Ref SourceS3Bucket
+  DestinationBucketName:
+    Description: "Name of the S3 bucket for processed JSON files"
+    Value: !Ref ProcessedS3Bucket
